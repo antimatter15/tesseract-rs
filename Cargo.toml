@@ -1,6 +1,6 @@
 [package]
 name          = "tesseract"
-version       = "0.15.2"
+version       = "0.16.0"
 edition       = "2024"
 authors       = ["Kevin Kwok <antimatter15@gmail.com>", "Chris Couzens <ccouzens@gmail.com>"]
 documentation = "https://docs.rs/tesseract"

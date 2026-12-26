@@ -16,11 +16,13 @@ jobs:
 
     steps:
     - name: Install tesseract
-      run: sudo apt-get install libleptonica-dev libtesseract-dev clang tesseract-ocr-eng
-    - uses: actions/checkout@v2
+      run: sudo apt-get update && sudo apt-get install -y libleptonica-dev libtesseract-dev clang tesseract-ocr-eng
+    - uses: actions/checkout@v7.0.1
     - name: Build
       run: cargo build --verbose --no-default-features
     - name: Run tests
       run: cargo test --verbose --no-default-features
     - name: Check formatting
       run: cargo fmt -- --check
+    - name: Run clippy
+      run: cargo clippy --no-default-features --all-targets -- -D warnings

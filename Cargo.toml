@@ -1,6 +1,7 @@
 [package]
 name          = "tesseract"
 version       = "0.15.2"
+edition       = "2024"
 authors       = ["Kevin Kwok <antimatter15@gmail.com>", "Chris Couzens <ccouzens@gmail.com>"]
 documentation = "https://docs.rs/tesseract"
 repository    = "https://github.com/antimatter15/tesseract-rs"
@@ -10,9 +11,9 @@ keywords      = ["tesseract", "OCR", "bindings"]
 categories    = ["api-bindings", "multimedia::images"]
 
 [dependencies]
-tesseract-sys = "~0.6"
-tesseract-plumbing = { version="~0.11.1", default-features = false }
-thiserror = "1.0"
+tesseract-sys = "1.0"
+tesseract-plumbing = { version = "0.14", default-features = false }
+thiserror = "2.0"
 
 [features]
 default = ["tesseract_5_2"]

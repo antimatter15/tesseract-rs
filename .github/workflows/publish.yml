@@ -11,13 +11,18 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    env:
+      # Work around rust-lang/rust-bindgen#2682 on Ubuntu 26.04, where default clang is 21
+      # while clang-sys picks a newer preinstalled libclang (e.g. 22).
+      CLANG_PATH: /usr/bin/clang-21
+      LIBCLANG_PATH: /usr/lib/llvm-21/lib
     permissions:
       contents: read
       id-token: write
 
     steps:
       - name: Install tesseract
-        run: sudo apt-get update && sudo apt-get install -y libleptonica-dev libtesseract-dev clang
+        run: sudo apt-get update && sudo apt-get install -y libleptonica-dev libtesseract-dev clang-21 libclang-21-dev
 
       - uses: actions/checkout@v7.0.1
 

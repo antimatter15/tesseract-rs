@@ -1,21 +1,46 @@
-pub extern crate tesseract_plumbing as plumbing;
-extern crate tesseract_sys;
-extern crate thiserror;
+//! Higher-level Rust bindings for [Tesseract OCR](https://github.com/tesseract-ocr/tesseract).
+//!
+//! # Quick Start
+//!
+//! ```no_run
+//! let text = tesseract::ocr("img.png", "eng")?;
+//! println!("{text}");
+//! # Ok::<(), tesseract::TesseractError>(())
+//! ```
+//!
+//! For more control, construct a [`Tesseract`] instance and configure it before recognizing:
+//!
+//! ```no_run
+//! use tesseract::{PageSegMode, Tesseract};
+//!
+//! let mut tess = Tesseract::new(None, Some("eng"))?
+//!     .set_image("img.png")?
+//!     .set_source_resolution(300)
+//!     .set_variable("tessedit_char_blacklist", "z")?;
+//! tess.set_page_seg_mode(PageSegMode::PsmAuto);
+//!
+//! let text = tess.recognize()?.get_text()?;
+//! println!("{text}");
+//! # Ok::<(), tesseract::TesseractError>(())
+//! ```
 
-use self::thiserror::Error;
+pub extern crate tesseract_plumbing as plumbing;
+
 use std::ffi::CString;
 use std::ffi::NulError;
 use std::os::raw::c_int;
 use std::str;
+use thiserror::Error;
 mod page_seg_mode;
 
 pub use page_seg_mode::PageSegMode;
 
-use self::tesseract_sys::{
+use tesseract_sys::{
     TessOcrEngineMode, TessOcrEngineMode_OEM_DEFAULT, TessOcrEngineMode_OEM_LSTM_ONLY,
     TessOcrEngineMode_OEM_TESSERACT_LSTM_COMBINED, TessOcrEngineMode_OEM_TESSERACT_ONLY,
 };
 
+/// Errors returned when initializing a [`Tesseract`] instance.
 #[derive(Debug, Error)]
 pub enum InitializeError {
     #[error("Conversion to CString failed")]
@@ -24,6 +49,7 @@ pub enum InitializeError {
     TessBaseAPIInitError(#[from] plumbing::TessBaseApiInitError),
 }
 
+/// Errors returned when loading an image from a file path.
 #[derive(Debug, Error)]
 pub enum SetImageError {
     #[error("Conversion to CString failed")]
@@ -32,6 +58,7 @@ pub enum SetImageError {
     PixReadError(#[from] plumbing::leptonica_plumbing::PixReadError),
 }
 
+/// Errors returned when setting a Tesseract variable.
 #[derive(Debug, Error)]
 pub enum SetVariableError {
     #[error("Conversion to CString failed")]
@@ -40,9 +67,10 @@ pub enum SetVariableError {
     TessBaseAPISetVariableError(#[from] plumbing::TessBaseApiSetVariableError),
 }
 
+/// Combined error type returned by convenience functions such as [`ocr`] and [`ocr_from_frame`].
 #[derive(Debug, Error)]
 pub enum TesseractError {
-    #[error("Failed to set language")]
+    #[error("Failed to initialize Tesseract")]
     InitializeError(#[from] InitializeError),
     #[error("Failed to set image")]
     SetImageError(#[from] SetImageError),
@@ -62,23 +90,21 @@ pub enum TesseractError {
     SetVariableError(#[from] SetVariableError),
 }
 
-/// https://tesseract-ocr.github.io/tessapi/5.x/a01818.html#a04550a0ed1279562027bf2fc92c421aead84e1ef94e50df1622b4fcd189c6c00b
+/// OCR engine mode accepted by Tesseract.
+///
+/// See [`TessOcrEngineMode`](https://tesseract-ocr.github.io/tessapi/5.x/a01818.html#a04550a0ed1279562027bf2fc92c421aead84e1ef94e50df1622b4fcd189c6c00b).
 pub enum OcrEngineMode {
-    /// Run Tesseract only - fastest; deprecated
+    /// Specify this mode to indicate that any of the other modes should be
+    /// automatically inferred from the variables in the language-specific
+    /// config, command-line configs, or if not specified in any of the above
+    /// should be set to the default `OEM_TESSERACT_ONLY`.
     Default,
     /// Run just the LSTM line recognizer.
     LstmOnly,
-    /// Run the LSTM recognizer, but allow fallback
-    /// to Tesseract when things get difficult.
-    /// deprecated
+    /// Run the LSTM recognizer, but allow fallback to Tesseract when things
+    /// get difficult. (Deprecated in Tesseract.)
     TesseractLstmCombined,
-    /// Specify this mode,
-    /// to indicate that any of the above modes
-    /// should be automatically inferred from the
-    /// variables in the language-specific config,
-    /// command-line configs, or if not specified
-    /// in any of the above should be set to the
-    /// default OEM_TESSERACT_ONLY.
+    /// Run Tesseract only - fastest. (Deprecated in Tesseract.)
     TesseractOnly,
 }
 
@@ -93,9 +119,11 @@ impl OcrEngineMode {
     }
 }
 
+/// High-level handle to a Tesseract OCR instance.
 pub struct Tesseract(plumbing::TessBaseApi);
 
 impl Tesseract {
+    /// Initialize a new Tesseract instance using the given optional `datapath` and `language`.
     pub fn new(datapath: Option<&str>, language: Option<&str>) -> Result<Self, InitializeError> {
         let mut tess = Tesseract(plumbing::TessBaseApi::create());
         let datapath = match datapath {
@@ -111,6 +139,7 @@ impl Tesseract {
         Ok(tess)
     }
 
+    /// Initialize a new Tesseract instance with an explicit [`OcrEngineMode`].
     pub fn new_with_oem(
         datapath: Option<&str>,
         language: Option<&str>,
@@ -131,6 +160,7 @@ impl Tesseract {
         Ok(tess)
     }
 
+    /// Initialize a new Tesseract instance from in-memory traineddata bytes.
     #[cfg(feature = "tesseract_5_2")]
     pub fn new_with_data(
         data: &[u8],
@@ -147,11 +177,13 @@ impl Tesseract {
         Ok(tess)
     }
 
+    /// Load an image from `filename`.
     pub fn set_image(mut self, filename: &str) -> Result<Self, SetImageError> {
         let pix = plumbing::leptonica_plumbing::Pix::read(&CString::new(filename)?)?;
         self.0.set_image_2(&pix);
         Ok(self)
     }
+    /// Provide raw pixel frame data to recognize.
     pub fn set_frame(
         mut self,
         frame_data: &[u8],
@@ -164,6 +196,7 @@ impl Tesseract {
             .set_image(frame_data, width, height, bytes_per_pixel, bytes_per_line)?;
         Ok(self)
     }
+    /// Load an encoded image (such as PNG or TIFF) from memory.
     pub fn set_image_from_mem(
         mut self,
         img: &[u8],
@@ -173,25 +206,30 @@ impl Tesseract {
         Ok(self)
     }
 
+    /// Restrict recognition to a rectangle within the image.
     pub fn set_rectangle(mut self, left: i32, top: i32, width: i32, height: i32) -> Self {
         self.0.set_rectangle(left, top, width, height);
         self
     }
 
+    /// Set the resolution of the source image in pixels per inch (PPI).
     pub fn set_source_resolution(mut self, ppi: i32) -> Self {
         self.0.set_source_resolution(ppi);
         self
     }
 
+    /// Set a Tesseract configuration variable by name and value.
     pub fn set_variable(mut self, name: &str, value: &str) -> Result<Self, SetVariableError> {
         self.0
             .set_variable(&CString::new(name)?, &CString::new(value)?)?;
         Ok(self)
     }
+    /// Run recognition on the currently configured image.
     pub fn recognize(mut self) -> Result<Self, plumbing::TessBaseApiRecogniseError> {
         self.0.recognize()?;
         Ok(self)
     }
+    /// Return the recognized text as UTF-8.
     pub fn get_text(&mut self) -> Result<String, plumbing::TessBaseApiGetUtf8TextError> {
         Ok(self
             .0
@@ -200,13 +238,14 @@ impl Tesseract {
             .to_string_lossy()
             .into_owned())
     }
+    /// Return the mean confidence value (0–100) for all words in the document.
     pub fn mean_text_conf(&mut self) -> i32 {
         self.0.mean_text_conf()
     }
 
-    /// Get the text encoded as HTML with bounding box tags
+    /// Get the text encoded as HTML with bounding box tags.
     ///
-    /// See [img.html](../img.html) for an example.
+    /// See [img.html](https://github.com/antimatter15/tesseract-rs/blob/master/img.html) for an example.
     pub fn get_hocr_text(
         &mut self,
         page: c_int,
@@ -219,9 +258,9 @@ impl Tesseract {
             .into_owned())
     }
 
-    /// Get the text encoded as TSV, including bounding boxes, confidence
+    /// Get the text encoded as TSV, including bounding boxes and confidence.
     ///
-    /// See [char* TessBaseAPI::GetTSVText](https://github.com/tesseract-ocr/tesseract/blob/cdebe13d81e2ad2a83be533886750f5491b25262/src/api/baseapi.cpp#L1398)
+    /// See [`char* TessBaseAPI::GetTSVText`](https://github.com/tesseract-ocr/tesseract/blob/cdebe13d81e2ad2a83be533886750f5491b25262/src/api/baseapi.cpp#L1398).
     pub fn get_tsv_text(
         &mut self,
         page: c_int,
@@ -234,11 +273,13 @@ impl Tesseract {
             .into_owned())
     }
 
+    /// Set the page segmentation mode used during recognition.
     pub fn set_page_seg_mode(&mut self, mode: PageSegMode) {
         self.0.set_page_seg_mode(mode.as_tess_page_seg_mode());
     }
 }
 
+/// Recognize text from an image file at `filename` using the given `language`.
 pub fn ocr(filename: &str, language: &str) -> Result<String, TesseractError> {
     Ok(Tesseract::new(None, Some(language))?
         .set_image(filename)?
@@ -246,6 +287,7 @@ pub fn ocr(filename: &str, language: &str) -> Result<String, TesseractError> {
         .get_text()?)
 }
 
+/// Recognize text from a raw pixel frame buffer using the given `language`.
 pub fn ocr_from_frame(
     frame_data: &[u8],
     width: i32,
@@ -323,7 +365,7 @@ fn oem_test() -> Result<(), TesseractError> {
 }
 
 #[test]
-fn oem_ltsm_only_test() -> Result<(), TesseractError> {
+fn oem_lstm_only_test() -> Result<(), TesseractError> {
     let only_lstm_str = Tesseract::new_with_oem(None, Some("eng"), OcrEngineMode::LstmOnly)?
         .set_image("img.png")?
         .recognize()?

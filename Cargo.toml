@@ -2,13 +2,26 @@
 name          = "tesseract"
 version       = "0.16.0"
 edition       = "2024"
+rust-version  = "1.88"
 authors       = ["Kevin Kwok <antimatter15@gmail.com>", "Chris Couzens <ccouzens@gmail.com>"]
 documentation = "https://docs.rs/tesseract"
 repository    = "https://github.com/antimatter15/tesseract-rs"
 description   = "Higher-level bindings for Tesseract OCR"
+readme        = "README.md"
 license       = "MIT"
 keywords      = ["tesseract", "OCR", "bindings"]
 categories    = ["api-bindings", "multimedia::images"]
+exclude       = [
+    ".github/",
+    ".gitignore",
+    "Makefile",
+    "build_page_seg_modes.py",
+    "page-seg-modes.txt",
+    "img.html",
+    "img.png",
+    "img.tiff",
+    "img.txt",
+]
 
 [dependencies]
 tesseract-sys = "1.0"

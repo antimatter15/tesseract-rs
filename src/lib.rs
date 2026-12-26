@@ -379,3 +379,77 @@ fn oem_lstm_only_test() -> Result<(), TesseractError> {
 fn initialize_with_none() {
     assert!(Tesseract::new(None, None).is_ok());
 }
+
+#[test]
+fn tsv_test() -> Result<(), TesseractError> {
+    let mut cube = Tesseract::new(None, Some("eng"))?.set_image("img.png")?;
+    let tsv = cube.get_tsv_text(0)?;
+    assert!(tsv.starts_with("1\t1\t0\t0\t0\t0\t"));
+    assert!(tsv.contains("\tRust"));
+    Ok(())
+}
+
+#[test]
+fn set_rectangle_test() -> Result<(), TesseractError> {
+    // Crop horizontally to the left portion of the image (x = 0..1000).
+    let mut cube = Tesseract::new(None, Some("eng"))?
+        .set_image("img.png")?
+        .set_rectangle(0, 0, 1000, 324)
+        .recognize()?;
+    let text = cube.get_text()?;
+    assert!(text.contains("Hundreds"), "unexpected text: {text:?}");
+    assert!(text.contains("scalable"), "unexpected text: {text:?}");
+    assert!(!text.contains("production"), "unexpected text: {text:?}");
+    assert!(!text.contains("embedded"), "unexpected text: {text:?}");
+    Ok(())
+}
+
+#[test]
+fn mean_text_conf_test() -> Result<(), TesseractError> {
+    let mut cube = Tesseract::new(None, Some("eng"))?
+        .set_image("img.png")?
+        .recognize()?;
+    let conf = cube.mean_text_conf();
+    assert!((50..=100).contains(&conf), "unexpected confidence: {conf}");
+    Ok(())
+}
+
+#[test]
+fn set_page_seg_mode_test() -> Result<(), TesseractError> {
+    let mut cube = Tesseract::new(None, Some("eng"))?.set_image("img.png")?;
+    cube.set_page_seg_mode(PageSegMode::PsmSingleColumn);
+    let text = cube.recognize()?.get_text()?;
+    assert_eq!(text.trim(), include_str!("../img.txt").trim());
+    Ok(())
+}
+
+#[cfg(feature = "tesseract_5_2")]
+#[test]
+fn new_with_data_test() -> Result<(), TesseractError> {
+    use std::path::PathBuf;
+
+    let mut candidates = Vec::new();
+    if let Ok(prefix) = std::env::var("TESSDATA_PREFIX") {
+        candidates.push(PathBuf::from(prefix).join("eng.traineddata"));
+    }
+    candidates.extend([
+        PathBuf::from("/usr/share/tesseract/tessdata/eng.traineddata"),
+        PathBuf::from("/usr/share/tesseract-ocr/5/tessdata/eng.traineddata"),
+        PathBuf::from("/usr/share/tesseract-ocr/4.00/tessdata/eng.traineddata"),
+        PathBuf::from("/opt/homebrew/share/tessdata/eng.traineddata"),
+        PathBuf::from("/usr/local/share/tessdata/eng.traineddata"),
+    ]);
+
+    let path = candidates
+        .into_iter()
+        .find(|p| p.exists())
+        .expect("could not find eng.traineddata");
+    let data = std::fs::read(path).expect("failed to read eng.traineddata");
+
+    let text = Tesseract::new_with_data(&data, Some("eng"), OcrEngineMode::LstmOnly)?
+        .set_image("img.png")?
+        .recognize()?
+        .get_text()?;
+    assert_eq!(text, include_str!("../img.txt"));
+    Ok(())
+}

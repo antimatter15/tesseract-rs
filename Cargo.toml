@@ -1,6 +1,6 @@
 [package]
 name          = "tesseract"
-version       = "0.16.0"
+version       = "0.16.1"
 edition       = "2024"
 rust-version  = "1.88"
 authors       = ["Kevin Kwok <antimatter15@gmail.com>", "Chris Couzens <ccouzens@gmail.com>"]
